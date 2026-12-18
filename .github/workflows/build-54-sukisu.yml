@@ -53,6 +53,10 @@ jobs:
         run: |
           export ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1
           make O=out venus_defconfig
+          ./scripts/config --file out/.config --enable KSU --enable KPROBES --enable KRETPROBES
+          make O=out olddefconfig
+          echo "--- .config 纭 ---"
+          grep -E '^CONFIG_KSU=|^CONFIG_KPROBES=' out/.config
           make O=out -j$(nproc) Image
           ls -lh out/arch/arm64/boot/Image
 
