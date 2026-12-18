@@ -1,0 +1,62 @@
+name: Build 5.4 SukiSU Nova v3.0.0
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main" ]
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+
+    steps:
+      - name: Checkout 5.4
+        uses: actions/checkout@v4
+        with:
+          ref: "main"
+
+      - name: Install deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang lld llvm bc bison flex libssl-dev libelf-dev \
+            cpio kmod rsync zip unzip git ca-certificates
+          clang --version | head -1
+
+      - name: Integrate SukiSU Nova v3.0.0 kernel
+        run: |
+          set -e
+          curl -fsSL --retry 3 -o /tmp/ssn.tar.gz \
+            https://github.com/SukiSU-Nova/SukiSU-Nova/archive/refs/tags/v3.0.0.tar.gz
+          mkdir -p /tmp/ssn
+          tar xzf /tmp/ssn.tar.gz -C /tmp/ssn --strip-components=1
+          rm -rf drivers/kernelsu
+          mkdir -p drivers/kernelsu
+          cp -r /tmp/ssn/kernel/. drivers/kernelsu/
+          cp -r /tmp/ssn/uapi drivers/kernelsu/uapi 2>/dev/null || true
+          echo "--- kernelsu 鐗堟湰鏍囪瘑 ---"
+          grep -rn 'KSU_VERSION\|v3.0.0' drivers/kernelsu/ 2>/dev/null | head -3
+
+      - name: Patch defconfig (KSU y + manager identity)
+        run: |
+          D=arch/arm64/configs/venus_defconfig
+          grep -q '^CONFIG_KSU=y' "$D" || echo 'CONFIG_KSU=y' >> "$D"
+          # 纭繚澶氱鐞嗗櫒 + susfs 寮€鍚紙SukiSU Nova v3.0.0 鐗瑰緛锛?          grep -q '^CONFIG_KSU_MULTI_MANAGER_SUPPORT=y' "$D" || echo 'CONFIG_KSU_MULTI_MANAGER_SUPPORT=y' >> "$D"
+          grep -q '^CONFIG_KSU_SUSFS=y' "$D" || echo 'CONFIG_KSU_SUSFS=y' >> "$D"
+          echo "--- KSU 閰嶇疆 ---"
+          grep -nE '^#? ?CONFIG_KSU' "$D"
+
+      - name: Build Image
+        run: |
+          export ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1
+          make O=out venus_defconfig
+          make O=out -j$(nproc) Image
+          ls -lh out/arch/arm64/boot/Image
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: Image-54-sukisu300
+          path: out/arch/arm64/boot/Image
+          if-no-files-found: error
