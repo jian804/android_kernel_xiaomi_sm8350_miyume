@@ -38,14 +38,16 @@ jobs:
           echo "--- kernelsu 鐗堟湰鏍囪瘑 ---"
           grep -rn 'KSU_VERSION\|v3.0.0' drivers/kernelsu/ 2>/dev/null | head -3
 
-      - name: Patch defconfig (KSU y + manager identity)
+      - name: Patch defconfig (KSU y + KPROBES dep)
         run: |
           D=arch/arm64/configs/venus_defconfig
           grep -q '^CONFIG_KSU=y' "$D" || echo 'CONFIG_KSU=y' >> "$D"
-          # 纭繚澶氱鐞嗗櫒 + susfs 寮€鍚紙SukiSU Nova v3.0.0 鐗瑰緛锛?          grep -q '^CONFIG_KSU_MULTI_MANAGER_SUPPORT=y' "$D" || echo 'CONFIG_KSU_MULTI_MANAGER_SUPPORT=y' >> "$D"
-          grep -q '^CONFIG_KSU_SUSFS=y' "$D" || echo 'CONFIG_KSU_SUSFS=y' >> "$D"
-          echo "--- KSU 閰嶇疆 ---"
-          grep -nE '^#? ?CONFIG_KSU' "$D"
+          grep -q '^CONFIG_KPROBES=y' "$D" || echo 'CONFIG_KPROBES=y' >> "$D"
+          grep -q '^CONFIG_KRETPROBES=y' "$D" || echo 'CONFIG_KRETPROBES=y' >> "$D"
+          grep -q '^CONFIG_KPROBE_EVENTS=y' "$D" || echo 'CONFIG_KPROBE_EVENTS=y' >> "$D"
+          grep -q '^CONFIG_KSU_MULTI_MANAGER_SUPPORT=y' "$D" || echo 'CONFIG_KSU_MULTI_MANAGER_SUPPORT=y' >> "$D"
+          echo "--- KSU + KPROBES 閰嶇疆 ---"
+          grep -nE '^#? ?CONFIG_(KSU|KPROBES|KRETPROBES)' "$D"
 
       - name: Build Image
         run: |
