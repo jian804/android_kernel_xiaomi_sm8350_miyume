@@ -1,4 +1,4 @@
-name: Build 5.4 SukiSU Nova v3.0.0
+name: Build 5.4 KSU disable-manager
 
 on:
   workflow_dispatch:
@@ -11,10 +11,11 @@ jobs:
     timeout-minutes: 180
 
     steps:
-      - name: Checkout 5.4
+      - name: Checkout 5.4 (with KernelSU submodule)
         uses: actions/checkout@v4
         with:
           ref: "main"
+          submodules: recursive
 
       - name: Install deps
         run: |
@@ -24,45 +25,32 @@ jobs:
             cpio kmod rsync zip unzip git ca-certificates
           clang --version | head -1
 
-      - name: Integrate SukiSU Nova v3.0.0 kernel
+      - name: Verify kernelsu symlink + submodule
         run: |
-          set -e
-          curl -fsSL --retry 3 -o /tmp/ssn.tar.gz \
-            https://github.com/SukiSU-Nova/SukiSU-Nova/archive/refs/tags/v3.0.0.tar.gz
-          mkdir -p /tmp/ssn
-          tar xzf /tmp/ssn.tar.gz -C /tmp/ssn --strip-components=1
-          rm -rf drivers/kernelsu
-          mkdir -p drivers/kernelsu
-          cp -r /tmp/ssn/kernel/. drivers/kernelsu/
-          cp -r /tmp/ssn/uapi drivers/kernelsu/uapi 2>/dev/null || true
-          echo "--- kernelsu 鐗堟湰鏍囪瘑 ---"
-          grep -rn 'KSU_VERSION\|v3.0.0' drivers/kernelsu/ 2>/dev/null | head -3
+          ls -la drivers/kernelsu 2>&1
+          ls KernelSU/kernel/ 2>&1 | head -5
+          grep -n 'CONFIG_KSU' arch/arm64/configs/venus_defconfig | head -5
 
-      - name: Patch defconfig (KSU y + KPROBES dep)
+      - name: Patch defconfig (KSU disable-manager)
         run: |
           D=arch/arm64/configs/venus_defconfig
-          grep -q '^CONFIG_KSU=y' "$D" || echo 'CONFIG_KSU=y' >> "$D"
-          grep -q '^CONFIG_KPROBES=y' "$D" || echo 'CONFIG_KPROBES=y' >> "$D"
-          grep -q '^CONFIG_KRETPROBES=y' "$D" || echo 'CONFIG_KRETPROBES=y' >> "$D"
-          grep -q '^CONFIG_KPROBE_EVENTS=y' "$D" || echo 'CONFIG_KPROBE_EVENTS=y' >> "$D"
-          grep -q '^CONFIG_KSU_MULTI_MANAGER_SUPPORT=y' "$D" || echo 'CONFIG_KSU_MULTI_MANAGER_SUPPORT=y' >> "$D"
-          echo "--- KSU + KPROBES 閰嶇疆 ---"
-          grep -nE '^#? ?CONFIG_(KSU|KPROBES|KRETPROBES)' "$D"
+          grep -q '^CONFIG_KSU_DISABLE_MANAGER=y' "$D" || echo 'CONFIG_KSU_DISABLE_MANAGER=y' >> "$D"
+          echo "--- KSU 閰嶇疆 ---"
+          grep -nE '^#? ?CONFIG_KSU' "$D"
 
       - name: Build Image
         run: |
           export ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1
           make O=out venus_defconfig
-          ./scripts/config --file out/.config --enable KSU --enable KPROBES --enable KRETPROBES
           make O=out olddefconfig
           echo "--- .config 纭 ---"
-          grep -E '^CONFIG_KSU=|^CONFIG_KPROBES=' out/.config
+          grep -E '^CONFIG_KSU=|^CONFIG_KSU_DISABLE_MANAGER=' out/.config
           make O=out -j$(nproc) Image
           ls -lh out/arch/arm64/boot/Image
 
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: Image-54-sukisu300
+          name: Image-54-kudm
           path: out/arch/arm64/boot/Image
           if-no-files-found: error
