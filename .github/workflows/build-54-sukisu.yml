@@ -1,4 +1,4 @@
-name: Build 5.4 KSU disable-manager
+name: Build 5.4 add SukiSU Nova manager sign
 
 on:
   workflow_dispatch:
@@ -25,18 +25,12 @@ jobs:
             cpio kmod rsync zip unzip git ca-certificates
           clang --version | head -1
 
-      - name: Verify kernelsu symlink + submodule
+      - name: Add SukiSU Nova manager signature
         run: |
-          ls -la drivers/kernelsu 2>&1
-          ls KernelSU/kernel/ 2>&1 | head -5
-          grep -n 'CONFIG_KSU' arch/arm64/configs/venus_defconfig | head -5
-
-      - name: Patch defconfig (KSU disable-manager)
-        run: |
-          D=arch/arm64/configs/venus_defconfig
-          grep -q '^CONFIG_KSU_DISABLE_MANAGER=y' "$D" || echo 'CONFIG_KSU_DISABLE_MANAGER=y' >> "$D"
-          echo "--- KSU 閰嶇疆 ---"
-          grep -nE '^#? ?CONFIG_KSU' "$D"
+          printf '\n// SukiSU-Nova/SukiSU-Nova\n#define EXPECTED_SIZE_SUKISU 0x35c\n#define EXPECTED_HASH_SUKISU "947ae944f3de4ed4c21a7e4f7953ecf351bfa2b36239da37a34111ad29993eef"\n' >> KernelSU/kernel/manager/manager_sign.h
+          sed -i 's@#ifdef EXPECTED_SIZE@{ EXPECTED_SIZE_SUKISU, EXPECTED_HASH_SUKISU }, /* SukiSU-Nova */\n#ifdef EXPECTED_SIZE@' KernelSU/kernel/manager/apk_sign.c
+          echo "--- verify signature ---"
+          grep -n 'SUKISU' KernelSU/kernel/manager/manager_sign.h KernelSU/kernel/manager/apk_sign.c
 
       - name: Build Image
         run: |
@@ -44,13 +38,13 @@ jobs:
           make O=out venus_defconfig
           make O=out olddefconfig
           echo "--- .config 纭 ---"
-          grep -E '^CONFIG_KSU=|^CONFIG_KSU_DISABLE_MANAGER=' out/.config
+          grep -E '^CONFIG_KSU=|^CONFIG_KSU_MULTI_MANAGER_SUPPORT=' out/.config
           make O=out -j$(nproc) Image
           ls -lh out/arch/arm64/boot/Image
 
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: Image-54-kudm
+          name: Image-54-sukisu-sign
           path: out/arch/arm64/boot/Image
           if-no-files-found: error
